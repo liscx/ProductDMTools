@@ -78,12 +78,27 @@ def index(files):
 
 def run(a,prices,conflicts,status,lines):
     check(a)
+    original=a.stat()
     book=load_workbook(a)
     hit=miss=bad=0
     for s,n,i,j,rows in tables(book,None):
-        if any(key(c.value)=='匹配价格' for c in s[n]):
-            raise ValueError(f'{s.title} 已有「匹配价格」列，请选择原始交付表。')
-        col=s.max_column+1
+        labels=[key(c.value) for c in s[n]]
+        outputs=['匹配价格','单价','核验结果','是否需要人工核验']
+        if '匹配价格' in labels:
+            col=labels.index('匹配价格')+1
+            tail=labels[col-1:]
+            while tail and not tail[-1]:
+                tail.pop()
+            if tail!=outputs[:len(tail)] or any(v in outputs for v in labels[:col-1]):
+                raise ValueError(f'{s.title} 已有结果列顺序不符，为防止覆盖其他数据，未修改文件。')
+            for row in s.iter_rows(min_row=n,min_col=col,max_col=col+len(tail)-1):
+                for cell in row:
+                    cell.value=None
+                    cell._style=None
+        else:
+            if any(v in outputs[1:] for v in labels):
+                raise ValueError(f'{s.title} 已存在同名列，请检查表头。')
+            col=s.max_column+1
         header=s.cell(n,col,'匹配价格')
         header._style=copy(s.cell(n,col-1)._style)
         ref=next((c.column for c in s[n] if key(c.value)=='本周价格'),None)
@@ -105,20 +120,30 @@ def run(a,prices,conflicts,status,lines):
     with tempfile.NamedTemporaryFile(dir=a.parent,suffix='.xlsx',delete=False) as f: tmp=Path(f.name)
     try:
         book.save(tmp)
-        num=1
-        while True:
-            suffix='' if num==1 else f' ({num})'
-            out=a.with_name(a.stem+'_价格匹配'+suffix+'.xlsx')
-            try: tmp.rename(out); break
-            except FileExistsError: num+=1
+        saved=load_workbook(tmp,read_only=True)
+        try:
+            if saved.sheetnames!=book.sheetnames:
+                raise ValueError('工作表校验失败，原文件未修改。')
+            for sheet in saved:
+                for _ in sheet.values:
+                    pass
+        finally:
+            saved.close()
+        book.close()
+        current=a.stat()
+        if (original.st_mtime_ns,original.st_size)!=(current.st_mtime_ns,current.st_size):
+            raise ValueError('处理期间文件已变化，未覆盖。')
+        if a.with_name('~$'+a.name).exists():
+            raise PermissionError('请关闭 Excel 中的交付表后再试。')
+        os.replace(tmp,a)
     finally: tmp.unlink(missing_ok=True)
-    return out,summary
+    return a,summary
     # return out,summary+f'\n格式校验：{status}    详见「{title}」工作表'
 
 ctypes.windll.user32.SetProcessDPIAware()
 root=tk.Tk()
 root.withdraw()
-root.title('价格匹配与单价核验 v1.3.1')
+root.title('价格匹配与单价核验 v1.3.2')
 root.resizable(False,False)
 bg='#F3F6FA'
 ink='#162C46'
@@ -143,7 +168,7 @@ def choose(i):
         names[i].config(text=t if len(t)<28 else t[:12]+'…'+t[-12:],fg=ink)
         status.config(text='文件已就绪' if all(paths) else '请继续选择另一份文件')
 def batch(inputs,refs,progress):
-    if set(inputs)&set(refs): raise ValueError('交付表和价格表不能选择同一个文件。')
+    if any(a.samefile(b) for a in inputs for b in refs): raise ValueError('交付表和价格表不能选择同一个文件。')
     data=index(refs)
     results=[]
     for n,a in enumerate(inputs,1):
@@ -174,13 +199,13 @@ def poll():
     bar.stop()
     bar.pack_forget()
     for b in buttons: b.config(state='normal')
-    start.config(text='开始匹配并核验')
+    start.config(text='匹配并写回原表')
     if isinstance(result,str):
         status.config(text='请检查文件后重试')
         messagebox.showerror('无法完成匹配',result)
     else:
         ok=[out for out,msg in result if out]
-        title=f'已生成 {len(ok)} 份    失败 {len(result)-len(ok)} 份'
+        title=f'已更新 {len(ok)} 份    失败 {len(result)-len(ok)} 份'
         status.config(text=title)
         win=tk.Toplevel(root)
         win.title('匹配结果')
@@ -216,12 +241,12 @@ for i,t in enumerate(titles):
     name.config(width=39)
     name.pack(anchor='w')
     names.append(name)
-label(root,'另存到交付表所在目录，文件名追加「_价格匹配」',10,'#536883').pack(anchor='w',padx=30,pady=13)
-start=button(root,'开始匹配并核验',begin,True)
+label(root,'直接更新交付原表，重复运行会刷新已有结果列',10,'#536883').pack(anchor='w',padx=30,pady=13)
+start=button(root,'匹配并写回原表',begin,True)
 start.pack(fill='x',padx=30)
 bar=ttk.Progressbar(root,mode='indeterminate')
 ttk.Style().configure('Horizontal.TProgressbar',thickness=3)
-status=label(root,'仅在本机处理，原文件保持不变',9,'#536883')
+status=label(root,'价格脱敏表只读，处理前请关闭交付表',9,'#536883')
 status.pack(pady=(10,17))
 root.update_idletasks()
 if len(sys.argv)>=4 and sys.argv[1]=='--test':
