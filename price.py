@@ -101,7 +101,7 @@ def run(a,prices,conflicts,status,lines):
                 hit+=1
         audit(s,n,col)
     summary=f'已匹配 {hit} 行    未匹配 {miss} 行    冲突 {bad} 行'
-    title=report(book,a,status,lines,summary)
+    # title=report(book,a,status,lines,summary)
     with tempfile.NamedTemporaryFile(dir=a.parent,suffix='.xlsx',delete=False) as f: tmp=Path(f.name)
     try:
         book.save(tmp)
@@ -112,7 +112,8 @@ def run(a,prices,conflicts,status,lines):
             try: tmp.rename(out); break
             except FileExistsError: num+=1
     finally: tmp.unlink(missing_ok=True)
-    return out,summary+f'\n格式校验：{status}    详见「{title}」工作表'
+    return out,summary
+    # return out,summary+f'\n格式校验：{status}    详见「{title}」工作表'
 
 ctypes.windll.user32.SetProcessDPIAware()
 root=tk.Tk()
