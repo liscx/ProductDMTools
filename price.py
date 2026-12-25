@@ -118,7 +118,7 @@ def run(a,prices,conflicts,status,lines):
 ctypes.windll.user32.SetProcessDPIAware()
 root=tk.Tk()
 root.withdraw()
-root.title('价格匹配与单价核验 v1.3.0')
+root.title('价格匹配与单价核验 v1.3.1')
 root.resizable(False,False)
 bg='#F3F6FA'
 ink='#162C46'

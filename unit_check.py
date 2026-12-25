@@ -30,12 +30,12 @@ def audit(ws, header, price_col):
     pack = next((columns[k] for k in ('内包装规格','内包装规格（如有）','内包装规格(如有)') if k in columns), None)
     if not pack:
         return
-    titles = ['单价','核验结果']
+    titles = ['单价','核验结果','是否需要人工核验']
     # 可选列暂不输出：包装数量、基础单位、小类中位价、规格中位价、偏差倍数、提示。
     for offset, title in enumerate(titles, 1):
         cell = ws.cell(header, price_col + offset, title)
         cell._style = copy(ws.cell(header,price_col)._style)
-        ws.column_dimensions[cell.column_letter].width = 18
+        ws.column_dimensions[cell.column_letter].width = 23 if offset == 3 else 18
     groups = defaultdict(list)
     specs = defaultdict(list)
     keys = []
@@ -88,6 +88,8 @@ def audit(ws, header, price_col):
             cell._style = copy(ws.cell(row,price_col)._style)
             if label.startswith('单价'):
                 cell.fill = PatternFill('solid',fgColor='FFDDAD')
-            # ws.cell(row,price_col+3,mid)
-            # if mid: ws.cell(row,price_col+4,value/mid)
+            review = ws.cell(row, price_col+3, '否' if label == '正常' else '是')
+            review._style = copy(cell._style)
+            # ws.cell(row,price_col+4,mid)
+            # if mid: ws.cell(row,price_col+5,value/mid)
 
