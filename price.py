@@ -2,6 +2,7 @@ from validator import check_excel_file
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 import textwrap
+from unit_check import audit
 
 def report(book,a,status,lines,summary):
     ws=book.create_sheet('格式校验')
@@ -98,6 +99,7 @@ def run(a,prices,conflicts,status,lines):
                 c.value=prices[k]
                 if isinstance(prices[k],str): c.data_type='s'
                 hit+=1
+        audit(s,n,col)
     summary=f'已匹配 {hit} 行    未匹配 {miss} 行    冲突 {bad} 行'
     title=report(book,a,status,lines,summary)
     with tempfile.NamedTemporaryFile(dir=a.parent,suffix='.xlsx',delete=False) as f: tmp=Path(f.name)
@@ -115,7 +117,7 @@ def run(a,prices,conflicts,status,lines):
 ctypes.windll.user32.SetProcessDPIAware()
 root=tk.Tk()
 root.withdraw()
-root.title('价格匹配')
+root.title('价格匹配与单价核验 v1.3.0')
 root.resizable(False,False)
 bg='#F3F6FA'
 ink='#162C46'
@@ -171,7 +173,7 @@ def poll():
     bar.stop()
     bar.pack_forget()
     for b in buttons: b.config(state='normal')
-    start.config(text='Start   开始匹配')
+    start.config(text='开始匹配并核验')
     if isinstance(result,str):
         status.config(text='请检查文件后重试')
         messagebox.showerror('无法完成匹配',result)
@@ -202,7 +204,7 @@ def begin():
     threading.Thread(target=work).start()
     root.after(120,poll)
 label(root,'价格匹配',21,bold=True).pack(anchor='w',padx=30,pady=(24,3))
-label(root,'先校验格式，再按寻源询价 ID 匹配价格。校验未通过也会继续。',10,'#536883').pack(anchor='w',padx=30,pady=(0,18))
+label(root,'按询价 ID 匹配价格，自动计算单价并标记异常。',10,'#536883').pack(anchor='w',padx=30,pady=(0,18))
 titles=['交付结果表','价格脱敏表']
 for i,t in enumerate(titles):
     card=tk.Frame(root,bg='white',padx=18,pady=13)
@@ -214,7 +216,7 @@ for i,t in enumerate(titles):
     name.pack(anchor='w')
     names.append(name)
 label(root,'另存到交付表所在目录，文件名追加「_价格匹配」',10,'#536883').pack(anchor='w',padx=30,pady=13)
-start=button(root,'Start   开始匹配',begin,True)
+start=button(root,'开始匹配并核验',begin,True)
 start.pack(fill='x',padx=30)
 bar=ttk.Progressbar(root,mode='indeterminate')
 ttk.Style().configure('Horizontal.TProgressbar',thickness=3)
